@@ -1,0 +1,12 @@
+# Local AWS emulator. Same API as AWS for S3/IAM, so the same IaC runs against it.
+services:
+  localstack:
+    image: localstack/localstack:3
+    ports:
+      - "127.0.0.1:4566:4566"
+    environment:
+      SERVICES: s3,iam,sts
+    volumes:
+      - localstack-data:/var/lib/localstack
+volumes:
+  localstack-data:

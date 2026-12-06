@@ -1,0 +1,10 @@
+.venv/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+# OpenTofu / Terraform: state can contain secrets, never commit it
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+crash.log
