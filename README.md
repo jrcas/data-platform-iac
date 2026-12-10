@@ -2,6 +2,8 @@
 
 Learning project (roadmap module M1): a small data platform provisioned with infrastructure as code, a containerised Python job, and a CI pipeline. Runs locally on LocalStack (an AWS emulator) first, then moves to a real AWS account.
 
+New to cloud terms? Start with [docs/intro.md](docs/intro.md): what the project is, how the pieces connect, and a glossary.
+
 ## Layout
 
 - `src/dataplat/`: an idempotent daily-load job (logical date in, one partition overwritten).
