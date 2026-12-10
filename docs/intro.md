@@ -11,7 +11,7 @@ At work a platform team usually does the infrastructure part for you. That's the
 ## The pieces and how they connect
 
 ```
- you type commands ──► aws / awslocal CLI ─┐
+ you type commands ──► aws CLI ───────────┐
                                            ├──► LocalStack (fake AWS, in Docker) ──► S3 buckets, IAM roles
  OpenTofu (infra/*.tf) ────────────────────┤
                                            │
@@ -58,7 +58,10 @@ All three talk to the same "AWS", which is LocalStack on `localhost:4566`.
 - **Image vs. container:** an image is the packaged recipe (built from a `Dockerfile`); a container is a running copy of it.
 - **Docker Compose:** starts containers from a config file (`docker-compose.yml`) so you don't retype long `docker run` commands.
 - **LocalStack:** a container that imitates AWS services on your laptop. `SERVICES: s3,iam,sts` in our compose file starts only those three; the rest show as `disabled` in the health check, on purpose.
-- **AWS CLI (`aws`):** the command-line tool to call AWS services. **`awslocal`** is a small wrapper from LocalStack that runs `aws` with the endpoint set to LocalStack and fake credentials.
+- **AWS CLI (`aws`):** the command-line tool to call AWS services. We point it at LocalStack with environment variables: `AWS_ENDPOINT_URL=http://localhost:4566`, fake credentials (`test` / `test`) and a region. (LocalStack's old `awslocal` wrapper did the same thing and is now deprecated.)
+- **Environment variable:** a setting attached to one terminal session (`export NAME=value`). AWS tools read `AWS_*` variables to decide where to connect and with which credentials. Gone when the tab closes.
+- **Profile:** a named set of AWS settings (region, account, how to log in, optionally an endpoint) in `~/.aws/config`. Switch with `--profile dev` or `export AWS_PROFILE=dev`. This is how you work with several AWS accounts.
+- **SSO / IAM Identity Center:** the normal way people log in to AWS at a company. `aws sso login` opens a browser and gives you temporary credentials, so no long-lived keys sit on your laptop.
 - **boto3:** the AWS library for Python. Our job uses it to write to S3.
 
 ### Infrastructure as code (IaC)
