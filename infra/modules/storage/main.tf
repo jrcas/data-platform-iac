@@ -16,22 +16,22 @@ resource "aws_s3_bucket" "layer" {
 }
 
 resource "aws_s3_bucket_versioning" "layer" {
-  for_each = aws_s3_bucket.layer
-  bucket   = each.value.id
+  for_each = toset(var.layers)
+  bucket   = aws_s3_bucket.layer[each.key].id
   versioning_configuration { status = "Enabled" }
 }
 
 resource "aws_s3_bucket_server_side_encryption_configuration" "layer" {
-  for_each = aws_s3_bucket.layer
-  bucket   = each.value.id
+  for_each = toset(var.layers)
+  bucket   = aws_s3_bucket.layer[each.key].id
   rule {
     apply_server_side_encryption_by_default { sse_algorithm = "AES256" }
   }
 }
 
 resource "aws_s3_bucket_public_access_block" "layer" {
-  for_each                = aws_s3_bucket.layer
-  bucket                  = each.value.id
+  for_each                = toset(var.layers)
+  bucket                  = aws_s3_bucket.layer[each.key].id
   block_public_acls       = true
   block_public_policy     = true
   ignore_public_acls      = true
@@ -42,7 +42,7 @@ resource "aws_s3_bucket_public_access_block" "layer" {
 data "aws_iam_policy_document" "job_write_bronze" {
   statement {
     actions   = ["s3:PutObject"]
-    resources = ["${aws_s3_bucket.layer["bronze"].arn}/bronze/*"]
+    resources = ["${aws_s3_bucket.layer["bronze"].arn}/events/*"]
   }
 }
 

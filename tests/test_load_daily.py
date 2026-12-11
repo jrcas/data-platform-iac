@@ -18,9 +18,7 @@ def s3():
 
 
 def test_partition_key_uses_logical_date():
-    assert partition_key("bronze", "events", date(2026, 12, 1)) == (
-        "bronze/events/dt=2026-12-01/part-0000.json"
-    )
+    assert partition_key("events", date(2026, 12, 1)) == ("events/dt=2026-12-01/part-0000.json")
 
 
 def test_rerun_is_idempotent(s3):
@@ -28,7 +26,7 @@ def test_rerun_is_idempotent(s3):
     run(s3, BUCKET, date(2026, 12, 1), records)
     run(s3, BUCKET, date(2026, 12, 1), records)
     keys = [o["Key"] for o in s3.list_objects_v2(Bucket=BUCKET)["Contents"]]
-    assert keys == ["bronze/events/dt=2026-12-01/part-0000.json"]
+    assert keys == ["events/dt=2026-12-01/part-0000.json"]
 
 
 def test_rerun_replaces_partition_content(s3):

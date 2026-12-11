@@ -12,13 +12,13 @@ from datetime import date
 import boto3
 
 
-def partition_key(layer: str, table: str, logical_date: date) -> str:
-    return f"{layer}/{table}/dt={logical_date.isoformat()}/part-0000.json"
+def partition_key(table: str, logical_date: date) -> str:
+    return f"{table}/dt={logical_date.isoformat()}/part-0000.json"
 
 
 def run(s3, bucket: str, logical_date: date, records: list[dict]) -> str:
     """Write the records for one logical date; same input gives the same object."""
-    key = partition_key("bronze", "events", logical_date)
+    key = partition_key("events", logical_date)
     body = "\n".join(json.dumps(r, sort_keys=True) for r in records)
     s3.put_object(Bucket=bucket, Key=key, Body=body.encode())
     return key

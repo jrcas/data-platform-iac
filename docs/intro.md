@@ -37,8 +37,9 @@ All three talk to the same "AWS", which is LocalStack on `localhost:4566`.
 
 - **Bucket:** a top-level container for files in S3. Think of it as a drive with a globally unique name. You set rules on the whole bucket: who can access it, encryption, versioning.
 - **Object:** a file stored in a bucket, plus metadata.
-- **Key:** the object's full name, like `bronze/events/dt=2026-12-01/part-0000.json`. There are **no real folders**: the slashes are part of the name. Tools display them as folders for convenience.
-- **Prefix:** the start of a key (`bronze/events/dt=2026-12-01/`). Query engines use prefixes as partitions to find and skip data. This is the same idea as the Delta/Parquet table folders you know from work, which sit on exactly this kind of storage.
+- **Key:** the object's full name, like `events/dt=2026-12-01/part-0000.json` in the bucket `dataplat-local-bronze`. There are **no real folders**: the slashes are part of the name. Tools display them as folders for convenience.
+- **Prefix:** the start of a key (`events/dt=2026-12-01/`). Query engines use prefixes as partitions to find and skip data. This is the same idea as the Delta/Parquet table folders you know from work, which sit on exactly this kind of storage.
+- **Layout rule:** the bucket names the layer, the first prefix names the table: `<layer bucket>/<table>/dt=<date>/`. Each fact lives in one place, so the layer is never repeated inside the key.
 - **Versioning:** the bucket keeps old versions of an object when it's overwritten or deleted, so mistakes can be undone.
 - **Encryption at rest:** data is encrypted on disk by the provider. `AES256` means S3 manages the keys; a stricter setup uses keys you control (KMS).
 - **Block public access:** a switch that guarantees nothing in the bucket can be made public, even by mistake.
@@ -47,10 +48,11 @@ All three talk to the same "AWS", which is LocalStack on `localhost:4566`.
 ### Identity and permissions
 
 - **Role:** an identity that a program (not a person) takes on to get permissions. The job "assumes" a role instead of storing keys.
-- **Policy:** a JSON document listing allowed actions on resources, for example "may `s3:PutObject` under `bronze/`".
+- **Policy:** a JSON document listing allowed actions on resources, for example "may `s3:PutObject` under `events/` in the bronze bucket".
 - **Trust policy:** says *who* may assume a role, for example "the container service".
-- **Least privilege:** give each workload only the permissions it needs. Our job can write to `bronze/` and nothing else.
-- **ARN:** Amazon Resource Name, the unique ID of anything in AWS (`arn:aws:s3:::dataplat-local-bronze`).
+- **Least privilege:** give each workload only the permissions it needs. Our job can write under `events/` in the bronze bucket and nothing else: not other tables, not other layers, and it can't read or list.
+- **ARN:** Amazon Resource Name, the unique ID of anything in AWS. Format `arn:aws:<service>:<region>:<account>:<resource>`, for example `arn:aws:iam::000000000000:role/dataplat-local-daily-job`. S3 leaves region and account empty because bucket names are globally unique (`arn:aws:s3:::dataplat-local-bronze`); add `/events/*` to mean the objects under that prefix.
+- **Action:** one operation a policy allows, written `service:Operation`: `s3:PutObject` (upload or overwrite; S3 has no "edit"), `s3:GetObject` (read), `s3:DeleteObject`, `s3:ListBucket` (see key names; applies to the bucket ARN, not `/*`). Anything not allowed is denied.
 
 ### Tools
 
@@ -64,15 +66,28 @@ All three talk to the same "AWS", which is LocalStack on `localhost:4566`.
 - **SSO / IAM Identity Center:** the normal way people log in to AWS at a company. `aws sso login` opens a browser and gives you temporary credentials, so no long-lived keys sit on your laptop.
 - **boto3:** the AWS library for Python. Our job uses it to write to S3.
 
+### Python tooling
+
+- **Virtual environment (venv):** a private folder (`.venv/`) holding one project's Python and packages, so projects don't clash. Git-ignored; rebuilt from the lock file anytime.
+- **uv:** the tool that manages the venv and dependencies. `pyproject.toml` lists what the project needs, `uv.lock` pins exact versions. `uv sync` creates or updates `.venv/` to match the lock file.
+- **`uv run <cmd>`:** runs a command inside the project's venv, without activating it. It syncs first, so if `.venv/` is missing it creates it.
+- **Dependency groups:** `dependencies` are needed to run the job (`boto3`); the `dev` group is only for developing (`pytest`, `ruff`, `moto`) and stays out of the container image.
+- **Console script:** `[project.scripts]` in `pyproject.toml` turns `dataplat` into a command that calls `load_daily.main()`. That's what `uv run dataplat ...` runs.
+- **pytest / moto / ruff:** the test runner; a library that fakes AWS *inside the test process* (no LocalStack, no network); the linter and formatter.
+
 ### Infrastructure as code (IaC)
 
 - **IaC:** you write down the infrastructure you want (buckets, roles) in files, and a tool makes reality match. The files are reviewed and versioned like any code, so environments can be rebuilt identically.
 - **OpenTofu (`tofu`):** the IaC tool we use, an open-source fork of Terraform. Files end in `.tf`.
 - **Provider:** a plugin that teaches OpenTofu how to talk to one platform (here, AWS).
-- **Resource:** one thing OpenTofu manages, for example `aws_s3_bucket`.
+- **Resource:** one thing OpenTofu manages, for example `aws_s3_bucket`. A bucket's settings (versioning, encryption, public access block) are separate resources, which is why one layer is 4 resources.
+- **Data source (`data`):** a lookup or calculation OpenTofu reads but never creates, like turning HCL into a policy JSON.
 - **Module:** a reusable group of resources (`infra/modules/storage`), like a function.
 - **Environment:** one deployment of the modules with its own settings (`infra/envs/local`; later `dev`, `prod`).
 - **`init` / `plan` / `apply`:** download providers / show what would change / make the changes.
+- **`for_each`:** a loop inside one resource block, making one copy per item (`aws_s3_bucket.layer["bronze"]`, `["silver"]`, ...). Each block has its own loop.
+- **Dependency graph:** you never write the order. When one block references another (`aws_s3_bucket.layer[each.key].id`), OpenTofu creates the referenced one first; everything else runs in parallel.
+- **Plan symbols:** `+` create, `~` update in place, `-/+` destroy and recreate (some fields can't change after creation, like a bucket name: data is lost), `-` destroy, `<=` read a data source.
 - **State:** OpenTofu's record of what it created (`terraform.tfstate`). It's how OpenTofu knows what already exists. It can contain secrets, so it's never committed.
 - **Drift:** when reality no longer matches the code, for example because someone changed a bucket by hand. `plan` reveals it.
 
